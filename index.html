@@ -301,7 +301,7 @@ function itemDate(k,day){
   return P;
 }
 
-function blank(){return{v:2,example:false,salaryDefault:0,wifeDefault:0,wifeName:'Wife',bills:[],debts:[],goals:[],
+function blank(){return{v:2,example:false,salaryDefault:0,wifeDefault:0,wifeName:'Wife',bills:[],debts:[],goals:[],owedToMe:[],
   car:{start:'',termMonths:36,annualMiles:10000,ppm:0,startOdo:0,potStart:0,readings:[],payments:[]},months:{}}}
 function example(){
   const s=blank(); s.example=true; s.salaryDefault=2850; s.wifeDefault=1250;
@@ -454,7 +454,7 @@ async function flush(){
 function normalise(s){
   s=JSON.parse(JSON.stringify(s||{})); delete s._uid;
   const b=blank(); s={...b,...s,car:{...b.car,...(s.car||{})}};
-  s.goals=s.goals||[];
+  s.goals=s.goals||[]; s.owedToMe=s.owedToMe||[];
   s.bills.forEach(x=>{x.times=+x.times||1});
   s.debts.forEach(x=>{x.style=x.style||'fixed'});
   for(const r of Object.values(s.months)){r.paid=r.paid||{};r.over=r.over||{};r.ticks=r.ticks||{};r.times=r.times||{};r.early=r.early||{};r.pend=r.pend||{};r.oneOffs=r.oneOffs||[];r.adj=r.adj||[]}
@@ -807,12 +807,31 @@ function renderOwed(){
     <div class="kpis"><div class="kpi"><small>Total left to pay</small><span class="num">${fmt(totalLeft)}</span></div><div class="kpi"><small>Fixed monthly payments</small><span class="num">${fmt(monthly)}</span></div></div>
     ${active.length?`<div class="list">${active.map(row).join('')}</div>`:`<div class="empty">Nothing owed. Add a Klarna or PayPal plan, or a credit card, to track it here.</div>`}
   </section>
+  ${owedToMeCard()}
   <section class="card">
     <div class="row spread"><div><h2>Saving up for</h2><div class="small muted">A total to chip away at, with a note of where the money is kept.</div></div>
     <button class="btn primary" data-act="add-goal">+ Add</button></div>
     ${S.goals.length?`<div class="list">${goals}</div>`:`<div class="empty">Nothing yet. Add something you’re saving for, like a tattoo or a holiday.</div>`}
   </section>
   ${done.length?`<section class="card"><h2>Paid off</h2><div class="list">${done.map(row).join('')}</div></section>`:''}`;
+}
+function owedToMeCard(){
+  const list=S.owedToMe||[], open=list.filter(x=>!x.paid), paid=list.filter(x=>x.paid);
+  const total=sum(open,x=>x.amount), bal=monthRec(currentPayK()).balance;
+  const row=x=>`<div class="item ${x.paid?'done':''}" style="grid-template-columns:auto minmax(0,1fr) auto">
+    <button class="check ${x.paid?'on':''}" data-act="${x.paid?'iou-undo':'iou-paid'}" data-id="${x.id}" aria-pressed="${!!x.paid}" aria-label="${x.paid?'Mark as not paid back':'Mark as paid back'}: ${esc(x.name)}">✓</button>
+    <button class="nmwrap" data-act="edit-iou" data-id="${x.id}"><span class="nm">${esc(x.name)}</span>${noteHtml(x.note)}
+      <span class="meta">${x.paid?`<span class="chip good">Paid back ${esc(nice(x.paidDate))}</span>`:`<span class="small muted">Added ${esc(nice(x.added))}</span>`}</span></button>
+    <span class="num amt">${fmt(x.amount)}</span></div>`;
+  return `<section class="card">
+    <div class="row spread"><div><h2>Owed to you</h2><div class="small muted">Money people owe you. It isn’t counted in your figures until you tick it as paid back.</div></div>
+    <button class="btn primary" data-act="add-iou">+ Add</button></div>
+    ${open.length?`<div class="kpis"><div class="kpi"><small>Owed to you</small><span class="num">${fmt(total)}</span></div>
+      <div class="kpi"><small>Balance once paid back</small><span class="num">${bal?fmt(r2(bal.amount+total)):'—'}</span></div></div>
+      ${bal?'':'<div class="small muted">Update your balance to see what it would come to.</div>'}
+      <div class="list">${open.map(row).join('')}</div>`:`<div class="empty">Nobody owes you anything. Add someone if they do.</div>`}
+    ${paid.length?`<details class="cameoff"><summary><span class="small muted">Paid back · ${paid.length}</span><span class="small muted">tap to show</span></summary><div class="list">${paid.map(row).join('')}</div></details>`:''}
+  </section>`;
 }
 function renderCar(){
   const c=S.car, st=carStats();
@@ -940,6 +959,13 @@ const goalFields=[
   {key:'note',label:'Notes',type:'text',ph:'Anything to remember'}];
 
 /* ---------- actions ---------- */
+function unpayIou(x){
+  const r=x.paidK&&S.months[x.paidK];
+  if(r){r.adj=(r.adj||[]).filter(a=>a.id!==x.adjId);if(x.addedToBal&&r.balance)r.balance.amount=r2(r.balance.amount-x.amount)}
+  x.paid=false;delete x.paidDate;delete x.paidK;delete x.adjId;delete x.addedToBal;
+  const rest=S.owedToMe.find(y=>y.splitFrom===x.id&&!y.paid);
+  if(rest){x.amount=r2(x.amount+rest.amount);S.owedToMe=S.owedToMe.filter(y=>y!==rest)}
+}
 let pendingImport=null, confirmRemove=null;
 function backupMsg(html){const el=$('#backupMsg');if(el)el.innerHTML=html}
 function moneyVal(v){const n=parseFloat(String(v).replace(/[£,\s]/g,''));return isNaN(n)?0:r2(n)}
@@ -1065,6 +1091,18 @@ document.addEventListener('click',e=>{
       onSave:v=>{const r=ensure(k);r.paid[id]=v.amount;r.early[id]=v.date}});return}
   case 'add-payment':{const d=S.debts.find(x=>x.id===id);
     sheet({title:'Payment to '+d.name,note:'Added to '+payName(currentPayK())+'.',fields:[{key:'amount',label:'Amount paid (£)',type:'money'}],onSave:v=>addToPay(id,v.amount)});return}
+  case 'add-iou': sheet({title:'Money owed to you',fields:[{key:'name',label:'Who owes you',type:'text',required:true,ph:'e.g. Sam'},{key:'amount',label:'How much (£)',type:'money'},{key:'note',label:'Notes',type:'text',ph:'e.g. Concert tickets'}],onSave:v=>{S.owedToMe.push({id:newId(),name:v.name,amount:v.amount,note:v.note,added:isoToday(),paid:false})}}); return;
+  case 'edit-iou':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;
+    sheet({title:'Money owed to you',fields:[{key:'name',label:'Who owes you',type:'text',required:true,ph:'e.g. Sam'},{key:'amount',label:'How much (£)',type:'money'},{key:'note',label:'Notes',type:'text',ph:'e.g. Concert tickets'}],values:x,onSave:v=>Object.assign(x,{name:v.name,amount:v.amount,note:v.note}),
+      onDelete:()=>{if(x.paid)unpayIou(x);S.owedToMe=S.owedToMe.filter(y=>y.id!==id)}});return}
+  case 'iou-paid':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;
+    sheet({title:x.name+' paid you back',note:'This adds the money to '+payName(currentPayK())+' as money in, and to your last balance.',fields:[{key:'amount',label:'Amount paid back (£)',type:'money'},{key:'date',label:'Date',type:'date'}],values:{amount:x.amount,date:isoToday()},
+      onSave:v=>{const k=currentPayK(),r=ensure(k);
+        if(v.amount<x.amount-0.004){S.owedToMe.push({id:newId(),name:x.name,amount:r2(x.amount-v.amount),note:x.note,added:x.added,paid:false,splitFrom:x.id});x.amount=v.amount}
+        x.paid=true;x.paidDate=v.date;x.paidK=k;x.adjId=newId();
+        r.adj.push({id:x.adjId,label:'Paid back by '+x.name,amount:v.amount});
+        if(r.balance){r.balance.amount=r2(r.balance.amount+v.amount);x.addedToBal=true}}});return}
+  case 'iou-undo':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;unpayIou(x);break}
   case 'add-goal': sheet({title:'Something to save for',fields:goalFields,onSave:v=>S.goals.push({id:newId(),name:v.name,note:v.note,target:v.target||0,startSaved:v.startSaved||0,where:v.where,monthly:v.monthly||0,from:curK})}); return;
   case 'edit-goal':{const g=S.goals.find(x=>x.id===id);
     sheet({title:'Edit savings',fields:goalFields,values:{...g,target:g.target||'',monthly:g.monthly||''},
