@@ -38,6 +38,7 @@ Personal money planner for one user (UK, £). Live at https://calum-gilchrist.gi
   - Tabs: This month · Pay split · Bills · Owed · Car. The salary/transfer/car split lives on the **Pay split** tab.
   - Then the unticked **Bills to come off** in the user's own order (set with arrows on the Bills tab), then unticked **Owed to come off**, then Savings.
   - Ticked items move to a collapsible **Came off** section at the bottom.
+  - A **running total** bar at the bottom of This month shows what's been ticked off (bills + owed, gone out only) since the session started, so the user knows how much to transfer. Per device in `pp-session` (snapshot of `spent` per item per month). Resets with the Reset button, after 3 hours with no taps, or on log out.
 - Bills can be:
   - a set day;
   - no set date (single tick);

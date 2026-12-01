@@ -113,6 +113,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .cameoff summary::-webkit-details-marker{display:none}
 .cameoff:not([open]){gap:0}
 .splithead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border:0;background:transparent;padding:0;text-align:left;width:100%}
+.sessbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sessbar .stot{min-width:0}
+.sessbar .stot b{font-family:var(--f-num);font-size:1.15rem;color:var(--accent)}
+body.has-sess .wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .owedline{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:10px 12px;text-align:left;width:100%}
 .up{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:.92rem}
 .up:first-child{border-top:0}
@@ -227,6 +232,7 @@ td.r,th.r{text-align:right}
   <div id="panel"></div>
 </div>
 <div id="sheetHost"></div>
+<div class="sessbar" id="sessbar" hidden></div>
 <div class="auth" id="auth" hidden>
   <form class="sheet" id="authForm" novalidate onsubmit="return false">
     <div class="brand"><i aria-hidden="true"></i>Payday Planner</div>
@@ -525,7 +531,7 @@ function boot(){
   addEventListener('online',()=>{if(dirty&&mode==='cloud')flush()});
 }
 function signOut(){
-  try{localStorage.removeItem('pp-state')}catch(e){}
+  try{localStorage.removeItem('pp-state');localStorage.removeItem('pp-session')}catch(e){}
   firebase.auth().signOut();
 }
 
@@ -544,6 +550,35 @@ function countdown(from,to){
   const d=Math.round((b-a)/864e5); if(d<=0) return 'Today';
   const w=Math.floor(d/7), r=d%7; return (w?w+'w':'')+(w&&r?' ':'')+(r?r+'d':'');
 }
+/* ---------- running total for this sitting ---------- */
+const SESSION_GAP=3*60*60*1000;
+function sessLoad(){try{return JSON.parse(localStorage.getItem('pp-session')||'null')}catch(e){return null}}
+function sessSave(x){try{localStorage.setItem('pp-session',JSON.stringify(x))}catch(e){}}
+let SESS=null;
+function snapMonth(k){const o={};entriesFor(k).forEach(i=>{if(!i.early)o[i.id]=+i.spent||0});return o}
+function ensureSession(){
+  if(!S) return;
+  if(!SESS) SESS=sessLoad();
+  const now=Date.now();
+  if(!SESS||now-(SESS.lastActive||0)>SESSION_GAP) SESS={startedAt:now,lastActive:now,base:{}};
+  if(!SESS.base[curK]){SESS.base[curK]=snapMonth(curK);sessSave(SESS)}
+}
+function sessTotal(){
+  if(!SESS) return {total:0,n:0};
+  let total=0,n=0;
+  for(const k of Object.keys(SESS.base)){
+    const base=SESS.base[k];
+    entriesFor(k).forEach(i=>{if(i.early)return;const d=r2((+i.spent||0)-(base[i.id]||0));if(Math.abs(d)>0.004){total+=d;n++}});
+  }
+  return {total:r2(total),n};
+}
+function renderSessionBar(){
+  const el=$('#sessbar'); if(!el) return;
+  const {total,n}=S&&tab==='month'?sessTotal():{total:0,n:0};
+  const show=Math.abs(total)>0.004;
+  el.hidden=!show; document.body.classList.toggle('has-sess',show);
+  if(show) el.innerHTML=`<div class="stot"><div class="small muted">Ticked off this session</div><div><b>${fmt(total)}</b> <span class="small muted">· ${n} ${n===1?'item':'items'}</span></div></div><button class="btn sm" data-act="sess-reset">Reset</button>`;
+}
 function render(){
   const P=payday(curK), N=payday(addM(curK,1)), isNow=curK===currentPayK();
   $('#monthTitle').textContent=payName(curK)+' '+P.getFullYear();
@@ -556,7 +591,9 @@ function render(){
   renderOverview();
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
   const g=$('#settingsBtn'); if(g){if(tab==='settings')g.setAttribute('aria-current','page');else g.removeAttribute('aria-current')}
+  ensureSession();
   ({month:renderMonth,split:renderPaySplit,bills:renderBills,owed:renderOwed,car:renderCar,settings:renderSettings}[tab]||renderMonth)();
+  renderSessionBar();
 }
 function tickBtn(on,act,label,labelOn){return`<button class="tick ${on?'on':''}" data-act="${act}" aria-pressed="${on}"><span class="box">${on?'✓':''}</span>${on?labelOn:label}</button>`}
 function renderPaySplit(){
@@ -928,7 +965,9 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b||!S) return;
   const act=b.dataset.act, id=b.dataset.id;
   const item=()=>entriesFor(curK).find(i=>i.id===id);
+  ensureSession(); if(SESS){SESS.lastActive=Date.now();sessSave(SESS)}
   switch(act){
+  case 'sess-reset': SESS=null; try{localStorage.removeItem('pp-session')}catch(_){} render(); return;
   case 'goto': tab=b.dataset.tab; render(); return;
   case 'sign-out': signOut(); return;
   case 'extra-add':{const it=item();if(!it)return;const r=ensure(curK);r.times[id]=it.times+1;break}
