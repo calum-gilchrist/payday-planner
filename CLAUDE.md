@@ -50,7 +50,7 @@ Personal money planner for one user (UK, £). Live at https://calum-gilchrist.gi
   - pay what I can (credit cards, with an optional card name).
 
   Each can be marked "paid next one early", or a payment marked **pending** (`months[k].pend[id]`): it counts off the debt balance but stays in the bills account and in "Owed to come off" until ticked as gone out. Paid-off debts have **Undo last payment** and **Remove**.
-- **Owed to you** (Owed tab, `state.owedToMe[]`): who, amount, note. Shows the total and what the last balance would be once paid back, but changes nothing until ticked. Ticking adds a money-in adjustment to the current pay month and the amount to the stored balance; unticking reverses both. A part payment splits off the rest as a new entry.
+- **Owed to you** (Owed tab, `state.owedToMe[]`): who, amount, note. Shows the total and what the last balance would be once paid back, but changes nothing until ticked. Ticking the box marks it paid back in full straight away (no form): it adds a money-in adjustment to the current pay month and the amount to the stored balance; unticking reverses both. Part payments go through the edit form's **Part paid back…** button, which splits off the rest as a new entry.
 - Savings goals have a target, where the money is kept and notes. You add money any time.
 - Car mileage shows miles over, the total owed and the amount put aside. Money is added any time; it is not spread over the rest of the lease.
 

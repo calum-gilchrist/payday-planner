@@ -883,7 +883,7 @@ function sheet({title,fields,values={},onSave,onDelete,onClear,clearLabel,note,v
       :`<input id="f_${f.key}" ${f.type==='date'?'type="date"':(f.type==='text'?'type="text"':'inputmode="decimal"')} value="${esc(values[f.key]??'')}" ${f.ph?`placeholder="${esc(f.ph)}"`:''}>`}
       ${f.hint?`<span class="hint">${esc(f.hint)}</span>`:''}</div>`).join('')}
     <div id="delArea"></div>
-    <div class="row spread">${onDelete?'<button type="button" class="btn danger" id="delBtn">Delete</button>':(onClear?`<button type="button" class="btn danger" id="clrBtn">${esc(clearLabel||'Clear')}</button>`:'<span></span>')}
+    <div class="row spread"><div class="row" style="gap:6px">${onDelete?'<button type="button" class="btn danger" id="delBtn">Delete</button>':''}${onClear?`<button type="button" class="btn ${onDelete?'':'danger'}" id="clrBtn">${esc(clearLabel||'Clear')}</button>`:''}</div>
       <div class="row"><button type="button" class="btn" id="cancelBtn">Cancel</button><button type="button" class="btn primary" id="saveBtn">Save</button></div></div>
   </div></div>`;
   const close=()=>{host.innerHTML=''};
@@ -891,7 +891,7 @@ function sheet({title,fields,values={},onSave,onDelete,onClear,clearLabel,note,v
   host.addEventListener('change',vis); host.addEventListener('input',vis); vis();
   host.querySelector('.scrim').addEventListener('click',e=>{if(e.target.classList.contains('scrim'))close()});
   $('#cancelBtn').onclick=close;
-  if(onClear&&!onDelete) $('#clrBtn').onclick=()=>{onClear();close();save();render()};
+  if(onClear) $('#clrBtn').onclick=()=>{onClear();close();save();render()};
   if(onDelete) $('#delBtn').onclick=()=>{$('#delArea').innerHTML=`<div class="confirm"><span>Delete this for good?</span><span class="row"><button type="button" class="btn" id="noDel">Keep</button><button type="button" class="btn danger" id="yesDel">Delete</button></span></div>`;
     $('#noDel').onclick=()=>$('#delArea').innerHTML='';$('#yesDel').onclick=()=>{onDelete();close();save();render()}};
   const showErr=m=>{const el=$('#formErr');el.textContent=m;el.scrollIntoView({block:'nearest'})};
@@ -959,6 +959,13 @@ const goalFields=[
   {key:'note',label:'Notes',type:'text',ph:'Anything to remember'}];
 
 /* ---------- actions ---------- */
+function payIou(x,amount,date){
+  const k=currentPayK(),r=ensure(k);
+  if(amount<x.amount-0.004){S.owedToMe.push({id:newId(),name:x.name,amount:r2(x.amount-amount),note:x.note,added:x.added,paid:false,splitFrom:x.id});x.amount=r2(amount)}
+  x.paid=true;x.paidDate=date;x.paidK=k;x.adjId=newId();
+  r.adj.push({id:x.adjId,label:'Paid back by '+x.name,amount:x.amount});
+  if(r.balance){r.balance.amount=r2(r.balance.amount+x.amount);x.addedToBal=true}
+}
 function unpayIou(x){
   const r=x.paidK&&S.months[x.paidK];
   if(r){r.adj=(r.adj||[]).filter(a=>a.id!==x.adjId);if(x.addedToBal&&r.balance)r.balance.amount=r2(r.balance.amount-x.amount)}
@@ -1094,14 +1101,12 @@ document.addEventListener('click',e=>{
   case 'add-iou': sheet({title:'Money owed to you',fields:[{key:'name',label:'Who owes you',type:'text',required:true,ph:'e.g. Sam'},{key:'amount',label:'How much (£)',type:'money'},{key:'note',label:'Notes',type:'text',ph:'e.g. Concert tickets'}],onSave:v=>{S.owedToMe.push({id:newId(),name:v.name,amount:v.amount,note:v.note,added:isoToday(),paid:false})}}); return;
   case 'edit-iou':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;
     sheet({title:'Money owed to you',fields:[{key:'name',label:'Who owes you',type:'text',required:true,ph:'e.g. Sam'},{key:'amount',label:'How much (£)',type:'money'},{key:'note',label:'Notes',type:'text',ph:'e.g. Concert tickets'}],values:x,onSave:v=>Object.assign(x,{name:v.name,amount:v.amount,note:v.note}),
-      onDelete:()=>{if(x.paid)unpayIou(x);S.owedToMe=S.owedToMe.filter(y=>y.id!==id)}});return}
-  case 'iou-paid':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;
-    sheet({title:x.name+' paid you back',note:'This adds the money to '+payName(currentPayK())+' as money in, and to your last balance.',fields:[{key:'amount',label:'Amount paid back (£)',type:'money'},{key:'date',label:'Date',type:'date'}],values:{amount:x.amount,date:isoToday()},
-      onSave:v=>{const k=currentPayK(),r=ensure(k);
-        if(v.amount<x.amount-0.004){S.owedToMe.push({id:newId(),name:x.name,amount:r2(x.amount-v.amount),note:x.note,added:x.added,paid:false,splitFrom:x.id});x.amount=v.amount}
-        x.paid=true;x.paidDate=v.date;x.paidK=k;x.adjId=newId();
-        r.adj.push({id:x.adjId,label:'Paid back by '+x.name,amount:v.amount});
-        if(r.balance){r.balance.amount=r2(r.balance.amount+v.amount);x.addedToBal=true}}});return}
+      onDelete:()=>{if(x.paid)unpayIou(x);S.owedToMe=S.owedToMe.filter(y=>y.id!==id)},
+      onClear:x.paid?null:()=>setTimeout(()=>sheet({title:x.name+' paid some back',note:'The rest stays on the list as still owed. The amount paid is added to '+payName(currentPayK())+' as money in, and to your last balance.',
+        fields:[{key:'amount',label:'Amount paid back (£)',type:'money'},{key:'date',label:'Date',type:'date'}],values:{amount:'',date:isoToday()},
+        validate:v=>v.amount>0?'':'Enter how much they paid back.',
+        onSave:v=>payIou(x,Math.min(v.amount,x.amount),v.date)}),0),clearLabel:'Part paid back…'});return}
+  case 'iou-paid':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;payIou(x,x.amount,isoToday());break}
   case 'iou-undo':{const x=S.owedToMe.find(y=>y.id===id);if(!x)return;unpayIou(x);break}
   case 'add-goal': sheet({title:'Something to save for',fields:goalFields,onSave:v=>S.goals.push({id:newId(),name:v.name,note:v.note,target:v.target||0,startSaved:v.startSaved||0,where:v.where,monthly:v.monthly||0,from:curK})}); return;
   case 'edit-goal':{const g=S.goals.find(x=>x.id===id);
