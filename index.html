@@ -651,7 +651,7 @@ function balanceBlock(t){
   return `<div class="balgrid">
       <div class="kpi"><small>Available</small><span class="num ${leftNow<0?'neg':''}">${b?fmt(leftNow):'—'}</span></div>
       <div class="kpi"><small>Spent</small><span class="num">${b?fmt(Math.max(0,spent)):'—'}</span></div>
-      <div class="kpi"><small>Bills remaining</small><span class="num ${t.inAccount<-0.004?'neg':''}">${fmt(t.inAccount)}</span></div>
+      <div class="kpi"><small>Bills remaining</small><span class="num">${fmt(sum(t.items.filter(i=>!i.early),i=>remainingOf(i)))}</span></div>
     </div>
     <div class="row spread"><span class="small muted">${b?`Balance ${fmt(b.amount)} on ${nice(b.date)}${t.pending>0.004?` · ${fmt(t.pending)} of it still to move out`:''}`:'Enter your main account balance to see what’s left to spend.'}</span><button class="btn sm" data-act="set-balance">Update balance</button></div>`;
 }
