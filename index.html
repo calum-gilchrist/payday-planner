@@ -668,6 +668,7 @@ function dueChip(i){
 }
 function noteHtml(n){return n?`<span class="notetxt">${esc(n)}</span>`:''}
 function dayPill(d){return d?`<span class="day"><b>${d.getDate()}</b>${d.toLocaleDateString('en-GB',{month:'short'})}</span>`:'<span class="day"><b>–</b>any</span>'}
+function stillOwed(i){return Math.max(0,r2((+i.left||0)-(i.pending?(+i.amount||0):0)))}
 function itemRow(i){
   const multi=i.times>1, n=multi?i.ticks.filter(Boolean).length:0;
   const check=multi
@@ -676,7 +677,7 @@ function itemRow(i){
   const meta=[`<span class="chip">${esc(i.kind)}</span>`];
   if(multi) meta.push(`<span class="small muted">${n} of ${i.times} · ${fmt(i.amount/i.times)} each</span>`);
   if(i.payNo) meta.push(`<span class="small muted">Payment ${Math.min(i.payNo,i.payOf)} of ${i.payOf}</span>`);
-  if(i.type==='debt'&&i.left!=null) meta.push(`<span class="small muted">${fmt(i.left)} left</span>`);
+  if(i.type==='debt'&&i.left!=null) meta.push(i.done?`<span class="small muted">${fmt(i.left)} left</span>`:(i.amount?`<span class="small muted">${fmt(i.amount)} this pay</span>`:''));
   if(i.flex&&!i.done) meta.push('<span class="chip">Pay what you can</span>');
   if(i.carry){
     const avail=r2(i.carried+i.amount);
@@ -686,7 +687,7 @@ function itemRow(i){
   if(monthRec(curK).over[i.id]!=null&&!i.flex) meta.push('<span class="chip">Changed this month</span>');
   const boxes=multi?`<div class="boxes">${i.ticks.map((on,ix)=>`<button class="mini ${on?'on':''}" data-act="tick-n" data-id="${i.id}" data-n="${ix}" aria-pressed="${on}" aria-label="${esc(i.name)} ${ix+1}">${on?'✓':ix+1}</button>`).join('')}</div>
     <div class="row" style="gap:4px"><button class="btn ghost sm" style="padding-left:0" data-act="extra-add" data-id="${i.id}">+ 1 extra</button>${i.times>i.usual?`<button class="btn ghost sm" data-act="extra-remove" data-id="${i.id}">− Remove extra</button><span class="small muted">${i.times-i.usual} extra this month</span>`:''}</div>`:'';
-  const amt=(i.flex&&!i.done&&!i.amount)?'<span class="muted">Any</span>':fmt(i.done&&(i.carry||i.flex)?i.spent:i.amount);
+  const amt=(i.type==='debt'&&!i.done)?`${fmt(stillOwed(i))}<div class="small muted" style="font-family:var(--f-body)">owed</div>`:(i.flex&&!i.done&&!i.amount)?'<span class="muted">Any</span>':fmt(i.done&&(i.carry||i.flex)?i.spent:i.amount);
   return`<div class="item ${i.done?'done':''}">${check}${dayPill(i.date)}
     <div class="mid"><button class="nmwrap" data-act="edit-month-item" data-id="${i.id}" data-type="${i.type}"><span class="nm">${esc(i.name)}</span>${noteHtml(i.note)}<span class="meta">${meta.join('')}</span></button>${boxes}${i.type==='debt'&&!i.done&&!i.early?`<div><button class="btn ghost sm" style="padding-left:0" data-act="${i.pending?'unpend':'pend'}" data-id="${i.id}">${i.pending?'Not pending':'Mark as pending'}</button></div>`:''}</div>
     <span class="num amt">${amt}</span></div>`;
@@ -712,7 +713,7 @@ function renderMonth(){
     ${billsTo.length?`<div class="list">${billsTo.map(itemRow).join('')}</div>`:bills.length?'<div class="small muted">All bills have come off for this pay.</div>':`<div class="empty">No bills yet.<button class="btn primary" data-act="goto" data-tab="bills">Add your bills</button></div>`}
   </section>
   <section class="card">
-    ${head('Owed to come off',`${fmt(owedTotal())} owed in total, not taken off Left for you.`,owedTo.length?fmt(sum(owedTo,i=>i.amount)):'')}
+    ${head('Owed to come off',`${fmt(sum(owedTo,i=>i.amount))} due this pay. Not taken off Left for you.`,owedTo.length?fmt(sum(owedTo,i=>stillOwed(i))):'')}
     ${owedTo.length?`<div class="list">${owedTo.map(itemRow).join('')}</div>`:owed.length?'<div class="small muted">All payments have gone out for this pay.</div>':`<div class="empty">Nothing owed this pay.<button class="btn" data-act="goto" data-tab="owed">Add something you owe</button></div>`}
   </section>
   ${t.goals.length?`<section class="card">${head('Savings','Tick when you’ve moved the money. Tap the tick to enter a different amount.',fmt(t.savings))}<div class="list">${goalRows}</div></section>`:''}

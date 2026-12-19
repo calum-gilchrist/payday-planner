@@ -37,6 +37,7 @@ Personal money planner for one user (UK, £). Live at https://calum-gilchrist.gi
   - An **Overview** card sits at the top of every tab except Settings: Available, Spent (both from the entered balance) and Bills remaining (= should be in bills account), plus Update balance. The next-pay countdown ("3w 4d") is in the line under the month title.
   - Tabs: This month · Pay split · Bills · Owed · Car. The salary/transfer/car split lives on the **Pay split** tab.
   - Then the unticked **Bills to come off** in the user's own order (set with arrows on the Bills tab), then unticked **Owed to come off**, then Savings.
+  - **Owed to come off** shows what's still owed on each item (balance minus any pending payment) and the total still owed in the header; this pay's amount is in the item details and the subtitle.
   - Ticked items move to a collapsible **Came off** section at the bottom.
   - A **running total** bar at the bottom of This month shows what's been ticked off (bills + owed, gone out only) since the session started, so the user knows how much to transfer. Per device in `pp-session` (snapshot of `spent` per item per month). Resets with the Reset button, after 3 hours with no taps, or on log out.
 - Bills can be:
