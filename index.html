@@ -389,7 +389,7 @@ function entriesFor(k){
     const before=debtLeft(d,k), ph=r.paid[d.id], pd=r.pend[d.id]; if(before<=0.004&&ph==null&&pd==null) return;
     const flex=d.style==='flex';
     out.push({id:d.id,name:d.name,note:d.note,kind:kindLabel(d),type:'debt',flex,times:1,early:r.early[d.id]||null,
-      payNo:d.style==='split'?paymentsDone(d,k)+1:null,payOf:d.count||null,
+      payNo:d.style==='split'?paymentsDone(d,k)+1:null,payOf:d.count||null,total:d.style==='split'?+d.total||0:+d.balance||0,
       amount:ph??pd??r.over[d.id]??Math.min(+d.monthly||0,before),spent:ph??0,left:before,done:ph!=null,pending:ph==null&&pd!=null,
       date:flex?null:debtDate(d,k)});
   });
@@ -688,7 +688,7 @@ function itemRow(i){
   const meta=[`<span class="chip">${esc(i.kind)}</span>`];
   if(multi) meta.push(`<span class="small muted">${n} of ${i.times} · ${fmt(i.amount/i.times)} each</span>`);
   if(i.payNo) meta.push(`<span class="small muted">Payment ${Math.min(i.payNo,i.payOf)} of ${i.payOf}</span>`);
-  if(i.type==='debt'&&i.left!=null) meta.push(`<span class="small muted">${fmt(i.left)} left</span>`);
+  if(i.type==='debt'&&i.left!=null) meta.push(`<span class="small muted">${fmt(i.left)} left${i.total>i.left+0.004?' of '+fmt(i.total):''}</span>`);
   if(i.flex&&!i.done) meta.push('<span class="chip">Pay what you can</span>');
   if(i.carry){
     const avail=r2(i.carried+i.amount);
