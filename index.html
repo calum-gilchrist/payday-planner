@@ -291,6 +291,17 @@ function payday(k){
 function currentPayK(){const t=today0();let k=mk(t);if(t<payday(k))k=addM(k,-1);return k}
 const payName=k=>parseMk(k).toLocaleDateString('en-GB',{month:'long'})+' pay';
 /* date a bill lands in this pay period: first matching day on or after payday */
+function payMonthOf(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());let k=mk(x);if(x<payday(k))k=addM(k,-1);return k}
+function isoOf(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function dayIn(y,m,day){return new Date(y,m,Math.min(day,new Date(y,m+1,0).getDate()))}
+/* next date this day of the month comes round, after today */
+function nextOccurrence(day){const t=today0();let d=dayIn(t.getFullYear(),t.getMonth(),day);if(d<=t)d=dayIn(t.getFullYear(),t.getMonth()+1,day);return d}
+/* a split debt added with payments already made keeps its real dates: one a month from its next payment */
+function debtDate(d,k){
+  if(d.next&&d.from){const n=(parseMk(k).getFullYear()-parseMk(d.from).getFullYear())*12+(parseMk(k).getMonth()-parseMk(d.from).getMonth());
+    const b=new Date(d.next+'T12:00:00');return dayIn(b.getFullYear(),b.getMonth()+n,+d.day||b.getDate())}
+  return itemDate(k,+d.day||1);
+}
 function itemDate(k,day){
   const P=payday(k);
   for(let off=0;off<2;off++){
@@ -380,7 +391,7 @@ function entriesFor(k){
     out.push({id:d.id,name:d.name,note:d.note,kind:kindLabel(d),type:'debt',flex,times:1,early:r.early[d.id]||null,
       payNo:d.style==='split'?paymentsDone(d,k)+1:null,payOf:d.count||null,
       amount:ph??pd??r.over[d.id]??Math.min(+d.monthly||0,before),spent:ph??0,left:before,done:ph!=null,pending:ph==null&&pd!=null,
-      date:flex?null:itemDate(k,+d.day||1)});
+      date:flex?null:debtDate(d,k)});
   });
   (r.oneOffs||[]).forEach(o=>out.push({id:o.id,name:o.name,note:o.note,kind:'One-off',type:'oneoff',times:1,amount:+o.amount||0,
     spent:r.paid[o.id]??0,done:r.paid[o.id]!=null,date:itemDate(k,+o.day||1)}));
@@ -783,13 +794,13 @@ function renderOwed(){
     const nk=!flex&&left>0.004?nextUnpaidK(d):null;
     const lastK=n&&nk?(()=>{let k=nk,c=1;for(let i=0;i<120&&c<n;i++){k=addM(k,1);if(monthRec(k).paid[d.id]==null)c++}return k})():null;
     const ord=x=>x+(['th','st','nd','rd'][(x%100-20)%10]||['th','st','nd','rd'][x%100]||'th');
-    const sub=flex?(d.monthly?`Pay what you can · usually ${fmt(d.monthly)}`:'Pay what you can'):split?`${d.count} payments of ${fmt(d.monthly)} on the ${ord(d.day)}`:`${fmt(d.monthly)} on the ${ord(d.day)}`;
+    const sub=flex?(d.monthly?`Pay what you can · usually ${fmt(d.monthly)}`:'Pay what you can'):split?`${d.count} payments of ${fmt(d.monthly)} on the ${ord(d.day)} · ${fmt(d.total)} total`:`${fmt(d.monthly)} on the ${ord(d.day)}`;
     const done=split?paymentsDone(d):0;
     const early=earlyMonths(d).filter(k=>k>=currentPayK());
     return`<div class="debt"><div class="dhead">
       <button class="nmwrap" data-act="edit-debt" data-id="${d.id}"><span class="nm">${esc(d.name)}</span>${noteHtml(d.note)}
       <span class="meta"><span class="chip">${esc(kindLabel(d))}</span><span class="small muted">${sub}</span></span></button>
-      <div style="text-align:right"><div class="num" style="font-weight:600">${left>0.004?fmt(left):'Paid off'}</div><div class="small muted">${left>0.004?(n?(n===1?'Last payment':n+' payments left')+(lastK?' · last one '+itemDate(lastK,+d.day||1).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''):`${fmt(paid)} paid so far`):'of '+fmt(base)}</div></div></div>
+      <div style="text-align:right"><div class="num" style="font-weight:600">${left>0.004?fmt(left):'Paid off'}</div><div class="small muted">${left>0.004?(n?(n===1?'Last payment':n+' payments left')+(lastK?' · last one '+debtDate(d,lastK).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''):`${fmt(paid)} paid so far`):'of '+fmt(base)}</div></div></div>
       ${split?`<div class="boxes" aria-label="${done} of ${d.count} payments made">${Array.from({length:d.count},(_,ix)=>`<span class="mini ${ix<done?'on':''}">${ix<done?'✓':ix+1}</span>`).join('')}</div>`:`<div class="progress"><div style="width:${pct.toFixed(1)}%"></div></div>`}
       ${early.length?`<div class="meta">${early.map(k=>`<span class="chip good">${payName(k)} payment paid early</span>`).join('')}</div>`:''}
       ${pendingFor(d.id)>0.004?`<div class="meta"><span class="chip warn">${fmt(pendingFor(d.id))} pending – not left your account yet</span></div>`:''}
@@ -1089,7 +1100,9 @@ document.addEventListener('click',e=>{
       onSave:v=>{const was=!!bl.carry;Object.assign(bl,{name:v.name,note:v.note,amount:v.amount,day:v.day||bl.day||1,noDate:v.when==='any',times:Math.max(1,Math.round(v.times||1)),carry:v.carry==='yes'});if(bl.carry&&!was)bl.carryFrom=curK},
       onDelete:()=>{S.bills=S.bills.filter(x=>x.id!==id)}});return}
   case 'add-debt': sheet({title:'Add something you owe',fields:debtFields,values:{kind:'Klarna',style:'split',count:3,doneN:1,day:1},validate:debtValidate,
-      onSave:v=>{const d={id:newId(),from:curK};applyDebt(d,v);S.debts.push(d)}}); return;
+      onSave:v=>{const d={id:newId(),from:curK};applyDebt(d,v);
+        if(v.style==='split'&&Math.round(v.doneN||0)>=1){const nx=nextOccurrence(+d.day||1);d.next=isoOf(nx);d.from=payMonthOf(nx)}
+        S.debts.push(d)}}); return;
   case 'edit-debt':{const d=S.debts.find(x=>x.id===id);
     sheet({title:'Edit',fields:debtFields,values:{...d,left:debtLeft(d),monthly:d.monthly||'',doneN:paymentsDone(d)},note:'Changing the balance keeps your recorded payments.',validate:debtValidate,
       onSave:v=>applyDebt(d,v),onDelete:()=>{S.debts=S.debts.filter(x=>x.id!==id)}});return}
